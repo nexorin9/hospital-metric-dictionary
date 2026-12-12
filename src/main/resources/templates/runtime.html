@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <title>运行摘要 · 院内统计口径字典</title>
+  <style>
+    :root {
+      --ink: #1c2430;
+      --muted: #6b7787;
+      --line: #dde3ea;
+      --bg: #f5f7fa;
+      --accent: #1f5f8b;
+      --ok: #1f7a4d;
+      --warn: #a8611a;
+      --bad: #a03030;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--ink);
+      font-family: "Microsoft YaHei", "PingFang SC", "Source Han Sans SC", sans-serif;
+      font-size: 14px; line-height: 1.6;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 20px 24px 56px; }
+    .card {
+      background: #fff; border: 1px solid var(--line); border-radius: 6px;
+      padding: 18px 20px; margin-bottom: 18px;
+    }
+    h1 { font-size: 20px; margin: 0 0 6px; }
+    h2 { font-size: 16px; margin: 0 0 10px; color: var(--accent); }
+    .muted, .kv { color: var(--muted); }
+    .bar { display: flex; gap: 16px; flex-wrap: wrap; align-items: baseline; margin-bottom: 10px; }
+    .kv b { color: var(--ink); font-weight: 600; }
+    .notice { border-radius: 4px; padding: 10px 14px; margin-bottom: 14px; }
+    .notice.warn { background: #fdf6ec; border: 1px solid #e8d4b0; color: var(--warn); }
+    .notice.ok { background: #eef7f2; border: 1px solid #bcdcc9; color: var(--ok); }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+    th, td { border: 1px solid var(--line); padding: 9px 10px; text-align: left; vertical-align: top; }
+    th { background: #f7f9fb; font-weight: 600; white-space: nowrap; }
+    /* 值这一列最显眼：够大、够黑，一眼扫过去先看到数字而不是标签 */
+    td.val { font-size: 20px; font-weight: 600; width: 260px; white-space: nowrap; }
+    /* 取不到 = 灰字占位，不用红色报错块：它在说「没数」，不是在说「出错」 */
+    td.val.ph { color: var(--muted); font-weight: 400; font-size: 16px; }
+    .basis { color: var(--muted); font-size: 13px; }
+    .mono { font-family: Consolas, "Courier New", monospace; font-size: 12px; }
+    .tag {
+      display: inline-block; border-radius: 3px; padding: 0 6px; font-size: 12px;
+      border: 1px solid var(--line); color: var(--muted); background: #f7f9fb;
+    }
+    a { color: var(--accent); }
+    form.inline { margin: 0; }
+    input[type=text] {
+      padding: 5px 7px; border: 1px solid var(--line); border-radius: 3px;
+      font-family: inherit; font-size: 13px; background: #fff; color: var(--ink);
+    }
+    button {
+      padding: 5px 14px; border-radius: 3px; border: 1px solid var(--accent);
+      background: var(--accent); color: #fff; cursor: pointer; font-size: 13px; font-family: inherit;
+    }
+    .actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+    ul { margin: 0; padding-left: 20px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="bar">
+    <h1>运行摘要</h1>
+    <span class="kv">取数时间 <b th:text="${summary.collectedAt()}">2026-01-01T09:00:00Z</b></span>
+    <a href="/main/expand">← 回主屏</a>
+  </div>
+
+  <!-- 降级条放在最上面：先说清「有几行没数」，再让人看表，免得把占位读成 0 -->
+  <div class="notice warn" th:if="${summary.degraded()}" id="degraded-notice">
+    <b>本次有指标取不到</b>
+    <div th:text="${summary.notice()}"></div>
+  </div>
+  <div class="notice ok" th:unless="${summary.degraded()}" id="healthy-notice">
+    五项指标本次全部取到。
+  </div>
+
+  <div class="card" id="summary-panel">
+    <h2>这五行说明什么</h2>
+    <table id="summary-table">
+      <thead>
+      <tr><th>指标</th><th>取值</th><th>单位</th><th>取数方式</th><th>口径与说明</th></tr>
+      </thead>
+      <tbody>
+      <tr th:each="r : ${rows}" th:id="${'metric-' + r.key().key()}">
+        <td th:text="${r.label()}">展开耗时</td>
+        <td class="val" th:classappend="${r.isPlaceholder()} ? 'ph'"
+            th:text="${r.value()}">暂不可用</td>
+        <td class="kv" th:text="${r.unit().isEmpty() ? '—' : r.unit()}"></td>
+        <td><span class="tag"
+                  th:text="${r.origin().name() == 'RECORDED' ? '记录型' : '采样型'}">采样型</span></td>
+        <td class="basis" th:text="${r.note()}">—</td>
+      </tr>
+      </tbody>
+    </table>
+
+    <form class="inline" method="get" th:action="@{/runtime}" id="view-form">
+      <input type="text" name="view" th:value="${view}" placeholder="报表视图名（取「待确认条数」用）"/>
+      <div class="actions">
+        <button type="submit" id="refresh-button">按这个视图重取</button>
+        <span class="kv">「待确认条数」说的是<b>这一批</b>的待确认，不是全院待确认；不带视图名取不到这一行。</span>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>这页的规矩</h2>
+    <ul>
+      <li><b>只读</b>：打开本页不确认任何映射、不触发写回、不清重放队列；指标不参与业务状态推进。</li>
+      <li><b>取不到不落 0</b>：显示「暂不可用」并写明原因。「积压 0 条」和「没连上库所以没数」是两回事。</li>
+      <li><b>记录型</b>指标（展开耗时、映射命中率）只有真的跑过才有值，没跑过显示「本次尚未产生」。</li>
+      <li><b>采样型</b>指标（待确认条数、术语服务可达性、重放队列积压）每次打开现场取，给的是这一刻的情况。</li>
+      <li>本机未部署采集或指标未接入时，五行会整体显示占位——<b>这不代表服务没在跑</b>，只是没开采集。</li>
+    </ul>
+  </div>
+
+</div>
+</body>
+</html>

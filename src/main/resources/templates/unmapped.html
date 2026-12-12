@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <title>统计口径字典 · 挂不上的列</title>
+  <style>
+    :root {
+      --ink: #1c2430;
+      --muted: #6b7787;
+      --line: #dde3ea;
+      --bg: #f5f7fa;
+      --accent: #1f5f8b;
+      --ok: #1f7a4d;
+      --warn: #a8611a;
+      --bad: #a03030;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px 20px 60px; background: var(--bg); color: var(--ink);
+           font: 15px/1.65 "Microsoft YaHei", "PingFang SC", "Source Han Sans SC", sans-serif; }
+    .wrap { max-width: 1180px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    h2 { font-size: 16px; margin: 28px 0 10px; padding-left: 9px; border-left: 3px solid var(--accent); }
+    .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+    form { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 16px; }
+    input[type=text] { width: 100%; padding: 10px 12px; font-size: 15px; border: 1px solid var(--line);
+                       border-radius: 4px; font-family: inherit; }
+    button { margin-top: 10px; padding: 9px 22px; background: var(--accent); color: #fff;
+             border: 0; border-radius: 4px; font-size: 15px; cursor: pointer; }
+    button:hover { background: #17496b; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line);
+            border-radius: 6px; overflow: hidden; }
+    th, td { text-align: left; padding: 9px 11px; border-bottom: 1px solid var(--line);
+             vertical-align: top; font-size: 14px; }
+    th { background: #eef2f6; font-weight: 600; white-space: nowrap; }
+    tr:last-child td { border-bottom: 0; }
+    code, .mono { font-family: Consolas, "Courier New", monospace; font-size: 13px; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px;
+            margin-bottom: 14px; }
+    .kv { display: grid; grid-template-columns: 96px 1fr; gap: 4px 12px; font-size: 14px; }
+    .kv dt { color: var(--muted); }
+    .kv dd { margin: 0; }
+    .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px;
+           border: 1px solid currentColor; }
+    .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+    .notice { padding: 10px 13px; border-radius: 4px; font-size: 14px; margin: 12px 0; }
+    .notice.bad { background: #fdf1f1; border: 1px solid #e7c3c3; }
+    .notice.warn { background: #fdf7ee; border: 1px solid #e8d4b4; }
+    .download { display: inline-block; margin-top: 8px; padding: 8px 18px; background: var(--ok);
+                color: #fff; border-radius: 4px; font-size: 14px; text-decoration: none; }
+    .empty-cell { color: var(--muted); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>统计口径字典 · 挂不上的列</h1>
+  <div class="sub">
+    这一页只放<b>还没挂上口径的列</b>。它与「口径对照表」分成两片、各自导出：
+    对照表每一行都能直接拿去对账，清单每一行都还没有结论。清单页不推进任何口径状态。
+  </div>
+
+  <form method="get" action="/unmapped">
+    <input type="text" name="view" th:value="${view}" placeholder="输入报表视图名，例如 v_ward_fee_sum">
+    <button type="submit">查本视图的挂不上列</button>
+  </form>
+
+  <div class="notice warn" th:if="${!produced}" style="margin-top:20px">
+    本轮尚未产出 <span class="mono" th:text="${view != '' ? view : '（未指明视图）'}">—</span> 的挂不上列清单。
+    <b>「没产出」不等于「全挂上了」</b>——清单没跑出来时，这里不会替你宣称这一列都归了口径。
+  </div>
+
+  <div th:if="${produced}">
+    <h2>一、这一片是什么</h2>
+    <div class="card">
+      <dl class="kv">
+        <dt>清单名称</dt><dd th:text="${block.sectionTitle}">—</dd>
+        <dt>视图名</dt><dd class="mono" th:text="${block.viewName}">—</dd>
+        <dt>概况</dt><dd th:text="${block.headline()}">—</dd>
+        <dt>匹配阈值</dt><dd class="mono" th:text="${block.threshold}">—</dd>
+        <dt>含未判定</dt>
+        <dd><span th:class="${block.undecided} ? 'tag warn' : 'tag ok'"
+                 th:text="${block.undecided} ? '含未判定，本清单尚未闭合' : '全部已有结论'">—</span></dd>
+      </dl>
+      <div class="notice" style="border:1px solid var(--line);background:#fbfcfd">
+        每行的 <b>最近候选口径</b> 只是给人看的参考，<b>不是挂载结果</b>：
+        它低于该路径的置信度阈值，所以这一列仍然是「挂不上」。清单最后留了一列
+        <span class="mono">target_code</span>，恒为空——产品不会替它按最近邻归类。
+      </div>
+      <a class="download"
+         th:href="'/unmapped/export.csv?view=' + ${block.viewName}"
+         th:text="'下载清单 CSV（' + ${block.viewName} + '-unmapped-columns.csv）'">下载清单 CSV</a>
+    </div>
+
+    <h2>二、为什么挂不上</h2>
+    <table th:if="${!#lists.isEmpty(block.reasonBreakdown)}">
+      <thead><tr><th>原因</th><th>说明</th><th>条数</th></tr></thead>
+      <tbody>
+      <tr th:each="rc : ${block.reasonBreakdown}">
+        <td class="mono" th:text="${rc.reason}">—</td>
+        <td th:text="${rc.reasonText}">—</td>
+        <td th:text="${rc.count}">—</td>
+      </tr>
+      </tbody>
+    </table>
+
+    <h2>三、逐列清单</h2>
+    <table th:if="${!#lists.isEmpty(block.rows)}">
+      <thead>
+      <tr>
+        <th>视图</th><th>列序号</th><th>列名</th><th>失败码</th><th>失败原因</th>
+        <th>各路径尝试情况</th><th>归集原因</th><th>最近候选口径（仅参考）</th>
+        <th>样例形态</th><th>说明</th><th>target_code</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr th:each="r : ${block.rows}">
+        <td class="mono" th:text="${block.viewName}">—</td>
+        <td class="mono" th:text="${r.colOrdinal}">—</td>
+        <td th:text="${r.colName}">—</td>
+        <td class="mono" th:text="${r.failureCode}">—</td>
+        <td th:text="${r.failureReason}">—</td>
+        <td th:text="${r.attemptedSummary}">—</td>
+        <td th:text="${r.reasonText}">—</td>
+        <td th:text="${r.nearestText}">—</td>
+        <td th:text="${r.sampleShape}">—</td>
+        <td th:text="${r.detail}">—</td>
+        <td class="empty-cell">
+          <span th:if="${r.targetCode == ''}" th:text="${r.decided} ? '（未指定）' : '（空）'">—</span>
+          <span th:unless="${r.targetCode == ''}" class="tag bad" th:text="${r.targetCode}">—</span>
+        </td>
+      </tr>
+      </tbody>
+    </table>
+
+    <div class="card" th:if="${#lists.isEmpty(block.rows)}">
+      本视图本轮没有挂不上的列。
+      <span th:if="${block.unmappedCount == 0 and block.undecided}">
+        注意：清单里存在「未判定」的列，它们的结论要等本轮跑完才算。
+      </span>
+    </div>
+
+    <h2>四、这些列接下来怎么办</h2>
+    <div class="card">
+      三种去向，每一种都要留审计：
+      <ul>
+        <li><b>补充别名</b>——别名表多一条，下一轮匹配时这一列能挂上；须指明口径编码。</li>
+        <li><b>新建口径</b>——字典多一个口径版本，走正常的口径确认流程；须指明口径编码。</li>
+        <li><b>标记不适用</b>——这一列从此不再进对账；须写理由，口径编码必须留空。</li>
+      </ul>
+      处置只是把这一列从清单领走，<b>不产生任何映射</b>；审计写不进去，本次处置不予生效。
+      三种去向都不由模型给出，必须由经办人填写后落审计。
+    </div>
+  </div>
+</div>
+</body>
+</html>

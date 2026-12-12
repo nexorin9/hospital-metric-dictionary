@@ -1,0 +1,101 @@
+{
+  "note": "脱敏样例：仅类别级口径定义，不含患者、结算实例、批号等任何真实标识",
+  "calibers": [
+    {
+      "caliber_code": "LV-OUTPATIENT",
+      "version": 1,
+      "caliber_name": "门诊口径层级",
+      "parent_code": null,
+      "caliber_text": "门诊条线口径的上位层级，展开门诊类口径时作为层级锚点使用。",
+      "effective_from": "2024-01-01",
+      "effective_to": null,
+      "prev_version": null,
+      "status": "PUBLISHED",
+      "declared_downstream": ["门诊统计月报", "医保门诊结算清单"]
+    },
+    {
+      "caliber_code": "LV-INPATIENT",
+      "version": 1,
+      "caliber_name": "住院口径层级",
+      "parent_code": null,
+      "caliber_text": "住院条线口径的上位层级，展开住院类口径时作为层级锚点使用。",
+      "effective_from": "2024-01-01",
+      "effective_to": null,
+      "prev_version": null,
+      "status": "PUBLISHED",
+      "declared_downstream": ["住院统计月报", "DRG 分组结果核对"]
+    },
+    {
+      "caliber_code": "MT-OUT-DIAG-001",
+      "version": 1,
+      "caliber_name": "门诊诊断人次统计口径",
+      "parent_code": "LV-OUTPATIENT",
+      "caliber_text": "按挂号有效状态去重后的门诊诊断人次，含退号冲销；不含急诊绿色通道补录。",
+      "effective_from": "2024-01-01",
+      "effective_to": "2025-06-30",
+      "prev_version": null,
+      "status": "PUBLISHED",
+      "declared_downstream": ["门诊统计月报"]
+    },
+    {
+      "caliber_code": "MT-OUT-DIAG-001",
+      "version": 2,
+      "caliber_name": "门诊诊断人次统计口径",
+      "parent_code": "LV-OUTPATIENT",
+      "caliber_text": "在第 1 版基础上纳入互联网医院复诊人次，退号冲销改按挂号流水号逐条回冲。",
+      "effective_from": "2025-07-01",
+      "effective_to": null,
+      "prev_version": 1,
+      "status": "PENDING_CONFIRM",
+      "declared_downstream": ["门诊统计月报", "互联网医院运营报表"]
+    },
+    {
+      "caliber_code": "MT-OUT-RX-001",
+      "version": 1,
+      "caliber_name": "门诊处方数统计口径",
+      "parent_code": "LV-OUTPATIENT",
+      "caliber_text": "按收费成功且未退方的门诊处方计数，长处方按一张计；退回后重新收费的按新流水计。",
+      "effective_from": "2024-01-01",
+      "effective_to": null,
+      "prev_version": null,
+      "status": "PUBLISHED",
+      "declared_downstream": ["门诊统计月报", "合理用药点评取数"]
+    },
+    {
+      "caliber_code": "MT-IN-BED-001",
+      "version": 1,
+      "caliber_name": "住院在院人次统计口径",
+      "parent_code": "LV-INPATIENT",
+      "caliber_text": "统计区间内任一时点处于在院状态的人次，含跨科室转科，按住院流水号去重。",
+      "effective_from": "2024-01-01",
+      "effective_to": null,
+      "prev_version": null,
+      "status": "PUBLISHED",
+      "declared_downstream": ["住院统计月报", "床位使用率核算"]
+    },
+    {
+      "caliber_code": "MT-IN-COST-001",
+      "version": 1,
+      "caliber_name": "住院次均费用统计口径",
+      "parent_code": "LV-INPATIENT",
+      "caliber_text": "住院总费用除以出院人次；总费用含自费与医保支付两部分，不含押金流水。",
+      "effective_from": "2024-01-01",
+      "effective_to": null,
+      "prev_version": null,
+      "status": "PROPOSED",
+      "declared_downstream": ["住院费用分析表"]
+    },
+    {
+      "caliber_code": "MT-IN-DIS-002",
+      "version": 1,
+      "caliber_name": "住院出院人次统计口径",
+      "parent_code": "LV-INPATIENT",
+      "caliber_text": "口径说明待定",
+      "effective_from": "2024-01-01",
+      "effective_to": null,
+      "prev_version": null,
+      "status": "PROPOSED",
+      "declared_downstream": ["出院病人月报"]
+    }
+  ]
+}

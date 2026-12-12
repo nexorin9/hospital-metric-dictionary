@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <title>变更影响清单 · 院内统计口径字典</title>
+  <style>
+    :root {
+      --ink: #1c2430;
+      --muted: #6b7787;
+      --line: #dde3ea;
+      --bg: #f5f7fa;
+      --accent: #1f5f8b;
+      --ok: #1f7a4d;
+      --warn: #a8611a;
+      --bad: #a03030;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--ink);
+      font-family: "Microsoft YaHei", "PingFang SC", "Source Han Sans SC", sans-serif;
+      font-size: 14px; line-height: 1.6;
+    }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 20px 24px 56px; }
+    .card {
+      background: #fff; border: 1px solid var(--line); border-radius: 6px;
+      padding: 18px 20px; margin-bottom: 18px;
+    }
+    h1 { font-size: 20px; margin: 0 0 6px; }
+    h2 { font-size: 16px; margin: 0 0 10px; color: var(--accent); }
+    .muted { color: var(--muted); }
+    .notice { border-radius: 4px; padding: 10px 14px; margin-bottom: 14px; }
+    .notice.bad { background: #fdf1f1; border: 1px solid #e8c2c2; color: var(--bad); }
+    .notice.warn { background: #fdf6ec; border: 1px solid #e8d4b0; color: var(--warn); }
+    .notice.ok { background: #eef7f2; border: 1px solid #bcdcc9; color: var(--ok); }
+    .bar { display: flex; gap: 16px; flex-wrap: wrap; align-items: baseline; margin-bottom: 10px; }
+    .kv { color: var(--muted); }
+    .kv b { color: var(--ink); font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+    th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+    th { background: #f7f9fb; font-weight: 600; white-space: nowrap; }
+    .cycle {
+      display: inline-block; background: var(--bad); color: #fff; border-radius: 3px;
+      padding: 0 5px; font-size: 12px; margin-left: 6px;
+    }
+    .ok { color: var(--ok); }
+    .warn { color: var(--warn); }
+    .bad { color: var(--bad); }
+    .empty { color: var(--muted); padding: 10px 0; }
+    form.inline { margin: 0; }
+    input[type=text], select, textarea {
+      width: 100%; padding: 5px 7px; border: 1px solid var(--line); border-radius: 3px;
+      font-family: inherit; font-size: 13px; background: #fff; color: var(--ink);
+    }
+    textarea { min-height: 44px; resize: vertical; }
+    button {
+      padding: 5px 14px; border-radius: 3px; border: 1px solid var(--accent);
+      background: var(--accent); color: #fff; cursor: pointer; font-size: 13px;
+      font-family: inherit;
+    }
+    button.ghost { background: #fff; color: var(--accent); }
+    button.danger { background: #fff; color: var(--bad); border-color: var(--bad); }
+    /* 被环挡住时按钮置灰：不是提示，是这条路现在走不通 */
+    button[disabled] {
+      background: #e7ebf0; border-color: #cdd5de; color: #97a2ae; cursor: not-allowed;
+    }
+    .actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .mono { font-family: Consolas, "Courier New", monospace; font-size: 12px; }
+    .basis { color: var(--muted); font-size: 13px; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="bar">
+    <h1>变更影响清单</h1>
+    <span class="kv" th:if="${caliber != null}">
+      口径 <b class="mono" th:text="${caliber.caliberCode()}">MT-OUT-DIAG-001</b>
+      第 <b th:text="${caliber.version()}">2</b> 版 ·
+      <b th:text="${caliber.status().zh()}">待确认</b>
+    </span>
+    <a href="/main/expand">← 回主屏</a>
+  </div>
+
+  <!-- 动作结果留在本页：豁免是否受理、发布是否被环挡住、回滚是否生成新版本，都要看得见 -->
+  <div th:if="${action != null}">
+    <div class="notice ok" th:if="${action.ok()}">
+      <b th:text="${action.title()}"></b>
+      <span th:text="${action.message()}"></span>
+    </div>
+    <div class="notice bad" th:unless="${action.ok()}">
+      <b th:text="${action.title()}"></b>
+      <span class="mono" th:text="${action.errorCode()}"></span>
+      <span th:text="${action.message()}"></span>
+    </div>
+  </div>
+
+  <!-- 未选口径：给可选项，不空转 -->
+  <div class="card" th:if="${caliber == null}" id="picker-panel">
+    <h2>先选一条现行口径</h2>
+    <div class="empty" th:if="${#lists.isEmpty(candidates)}">院内字典里还没有可展开的口径。</div>
+    <table th:unless="${#lists.isEmpty(candidates)}">
+      <thead>
+      <tr><th>口径编码</th><th>口径名称</th><th>当前版本</th><th>状态</th><th></th></tr>
+      </thead>
+      <tbody>
+      <tr th:each="c : ${candidates}">
+        <td class="mono" th:text="${c.caliberCode()}"></td>
+        <td th:text="${c.caliberName()}"></td>
+        <td th:text="${c.version()}"></td>
+        <td th:text="${c.status().zh()}"></td>
+        <td><a th:href="@{/impact(caliber=${c.caliberCode()})}">看影响清单</a></td>
+      </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div th:if="${caliber != null}">
+
+    <!-- 环告警条：环存在时置顶，只给两条出路 -->
+    <div class="notice bad" id="cycle-banner" th:if="${cycleBlocked}">
+      <b>依赖环未消解，发布按钮已禁用</b>
+      <div>环内口径（按依赖方向）：
+        <span class="mono" th:each="c, it : ${cycleCodes}">
+          <span th:if="${!it.first}"> → </span><span th:text="${c}"></span>
+        </span>
+      </div>
+      <div>环里的口径互相依赖，重算顺序不存在，此时发布会让下游按算不出来的顺序重算。
+        请走下面两条路之一：<b>人工消解</b>（改登记依赖或先停用其中一条），
+        或 <b>显式豁免</b>（写下操作人与理由，人签字承担）。</div>
+    </div>
+    <div class="notice warn" id="cycle-downstream-warn" th:if="${!cycleBlocked and downstreamInCycle}">
+      本口径的下游里有环内口径（<span class="mono" th:text="${#strings.listJoin(cycleCodes, '、')}"></span>），
+      它们自身无法确定重算顺序；本条不在环里，发布不被本环挡住，但下游这几条要单独处理。
+    </div>
+    <div class="notice ok" id="exempt-notice" th:if="${exempt}">
+      本口径已有人做过<b>显式豁免</b>，发布按钮已放开；放行人与理由见下方豁免记录，事后可查。
+    </div>
+
+    <!-- 影响清单：登记声明 / 规则派生 / 来源不明 三类边分列，每列内再按直接下游、二级下游分层 -->
+    <div class="card" id="impact-panel">
+      <h2>改这条口径会影响谁（共 <span th:text="${impact.size()}">0</span> 条下游）</h2>
+      <div class="empty" th:if="${impact.isEmpty()}">这条口径没有登记或派生的下游。</div>
+
+      <div class="notice warn" th:if="${impact.isEmpty() == false and impact.derived().isEmpty()}"
+           id="derived-empty-note">
+        本轮未产出规则派生边，派生栏为空<b>不代表没有派生依赖</b>，只代表规则还没在这条链路上跑出结果。
+      </div>
+
+      <h2>一、登记声明边（口径登记表里写明的下游）</h2>
+      <div class="empty" th:if="${#lists.isEmpty(impact.declared())}">没有登记声明的下游。</div>
+      <table th:unless="${#lists.isEmpty(impact.declared())}" id="declared-table">
+        <thead>
+        <tr><th>下游层级</th><th>下游口径</th><th>名称</th><th>环</th><th>阻断结论</th></tr>
+        </thead>
+        <tbody>
+        <tr th:each="e : ${impact.declared()}" th:id="${'declared-' + e.caliberCode()}">
+          <td th:text="${e.levelLabel()}">直接下游</td>
+          <td class="mono" th:text="${e.caliberCode()}"></td>
+          <td th:text="${e.caliberName()}"></td>
+          <td>
+            <span th:if="${e.inCycle()}" class="cycle" th:text="${e.cycleText()}"></span>
+            <span th:unless="${e.inCycle()}" class="muted">—</span>
+          </td>
+          <td class="bad mono" th:if="${e.inCycle()}" th:text="${e.blockConclusion()}"></td>
+          <td th:unless="${e.inCycle()}" class="muted">—</td>
+        </tr>
+        </tbody>
+      </table>
+
+      <h2>二、规则派生边（规则跑出来的下游，带规则指纹）</h2>
+      <div class="empty" th:if="${#lists.isEmpty(impact.derived())}">规则没有产出派生下游。</div>
+      <table th:unless="${#lists.isEmpty(impact.derived())}" id="derived-table">
+        <thead>
+        <tr><th>下游层级</th><th>下游口径</th><th>名称</th><th>规则指纹</th><th>依据</th><th>环</th></tr>
+        </thead>
+        <tbody>
+        <tr th:each="e : ${impact.derived()}" th:id="${'derived-' + e.caliberCode()}">
+          <td th:text="${e.levelLabel()}"></td>
+          <td class="mono" th:text="${e.caliberCode()}"></td>
+          <td th:text="${e.caliberName()}"></td>
+          <td class="mono" th:text="${e.ruleFingerprint()}"></td>
+          <td class="basis" th:text="${e.sourceNote()}"></td>
+          <td><span th:if="${e.inCycle()}" class="cycle" th:text="${e.cycleText()}"></span></td>
+        </tr>
+        </tbody>
+      </table>
+
+      <h2>三、来源不明边（查不到依据，不混入前两栏）</h2>
+      <div class="empty" th:if="${#lists.isEmpty(impact.unknown())}">没有来源不明的下游。</div>
+      <table th:unless="${#lists.isEmpty(impact.unknown())}" id="unknown-table">
+        <thead>
+        <tr><th>下游层级</th><th>下游口径</th><th>名称</th><th>说明</th></tr>
+        </thead>
+        <tbody>
+        <tr th:each="e : ${impact.unknown()}" th:id="${'unknown-' + e.caliberCode()}">
+          <td th:text="${e.levelLabel()}"></td>
+          <td class="mono" th:text="${e.caliberCode()}"></td>
+          <td th:text="${e.caliberName()}"></td>
+          <td class="warn" th:text="${e.sourceNote()}"></td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 出口：发布（环未消解时禁用） -->
+    <div class="card" id="publish-panel">
+      <h2>发布这条口径</h2>
+      <div class="notice bad" th:if="${cycleBlocked}" id="publish-blocked-note">
+        依赖环未消解且没有豁免记录，发布按钮已禁用。系统不替你判断「这个环没关系」。
+      </div>
+      <form class="inline" method="post" th:action="@{/impact/publish}" id="publish-form">
+        <input type="hidden" name="caliber" th:value="${caliber.caliberCode()}"/>
+        <input type="hidden" name="version" th:value="${caliber.version()}"/>
+        <div class="grid">
+          <input type="text" name="viewName" placeholder="报表视图名（必填）"/>
+          <input type="text" name="columnName" placeholder="列名（必填）"/>
+          <input type="text" name="columnOrdinal" placeholder="列序（从 1 起）"/>
+          <input type="text" name="sourceSystem" placeholder="来源码表 system（必填）"/>
+          <input type="text" name="sampleFingerprint" placeholder="样例值指纹（必填）"/>
+          <input type="text" name="fieldName" placeholder="业务字段名（必填）"/>
+          <input type="text" name="semanticType" placeholder="语义类型：金额/人次/比率/标识"/>
+          <input type="text" name="fieldNote" placeholder="字段口径说明（必填）"/>
+          <input type="text" name="operator" placeholder="确认人（工号/姓名）"/>
+        </div>
+        <div class="actions">
+          <button type="submit" id="publish-button" th:disabled="${cycleBlocked}">三段写回并置已发布</button>
+          <span class="kv" th:if="${cycleBlocked}">环未消解，按钮不可点；请先消解或显式豁免。</span>
+        </div>
+      </form>
+    </div>
+
+    <!-- 环豁免：操作人与理由都必填 -->
+    <div class="card" id="exempt-panel">
+      <h2>显式豁免依赖环</h2>
+      <p class="kv">豁免是一次有签字的放行：操作人与理由都会落库，事后能查到是谁放的、为什么放。</p>
+      <form class="inline" method="post" th:action="@{/impact/exempt}">
+        <input type="hidden" name="caliber" th:value="${caliber.caliberCode()}"/>
+        <input type="hidden" name="version" th:value="${caliber.version()}"/>
+        <input type="text" name="operator" placeholder="操作人（工号/姓名）必填"/>
+        <textarea name="reason" placeholder="豁免理由（必填）：为什么这个环可以先发布"></textarea>
+        <div class="actions"><button type="submit">记显式豁免并放开发布</button></div>
+      </form>
+
+      <h2>豁免记录（可查）</h2>
+      <div class="empty" th:if="${#lists.isEmpty(exemptions)}">本口径没有豁免记录。</div>
+      <table th:unless="${#lists.isEmpty(exemptions)}" id="exemption-table">
+        <thead>
+        <tr><th>环</th><th>操作人</th><th>理由</th><th>记录时间</th><th>是否已撤销</th></tr>
+        </thead>
+        <tbody>
+        <tr th:each="x : ${exemptions}" th:id="${'exemption-' + x.exemptionId()}">
+          <td class="mono" th:text="${#strings.listJoin(x.cycleCodes(), ' → ')}"></td>
+          <td th:text="${x.operator()}"></td>
+          <td class="basis" th:text="${x.reason()}"></td>
+          <td class="mono" th:text="${x.grantedAt()}"></td>
+          <td th:text="${x.revoked() ? '已撤销' : '生效中'}"></td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 回滚：归档旧版生成新版本，历史不改写 -->
+    <div class="card" id="rollback-panel">
+      <h2>版本链与回滚</h2>
+      <table id="chain-table">
+        <thead>
+        <tr><th>版本</th><th>状态</th><th>上一版本</th><th>生效起</th><th>生效止</th><th>口径说明</th></tr>
+        </thead>
+        <tbody>
+        <tr th:each="c : ${chain}" th:id="${'chain-v' + c.version()}">
+          <td th:text="${'第 ' + c.version() + ' 版'}"></td>
+          <td th:class="${c.isArchived() ? 'kv' : 'ok'}" th:text="${c.status().zh()}"></td>
+          <td class="mono" th:text="${c.prevVersion() == null ? '—' : '第 ' + c.prevVersion() + ' 版'}"></td>
+          <td class="mono" th:text="${c.effectiveFrom()}"></td>
+          <td class="mono" th:text="${c.effectiveTo() == null ? '长期' : c.effectiveTo()}"></td>
+          <td class="basis" th:text="${c.caliberText()}"></td>
+        </tr>
+        </tbody>
+      </table>
+      <p class="kv">回滚不改写历史：它取归档版本的内容开一个新版本（状态回到 待确认），
+        并把「上一版本」指回被回滚的那一版；被回滚的旧版记录原样留在链上，评审时能对照当时登的是什么。</p>
+      <div class="empty" th:if="${#lists.isEmpty(archived)}">这条口径还没有已废止的版本，当前无从回滚。</div>
+      <form class="inline" method="post" th:action="@{/impact/rollback}" th:unless="${#lists.isEmpty(archived)}">
+        <input type="hidden" name="caliber" th:value="${caliber.caliberCode()}"/>
+        <select name="archivedVersion">
+          <option th:each="c : ${archived}" th:value="${c.version()}"
+                  th:text="'回滚到第 ' + ${c.version()} + ' 版内容（' + ${c.effectiveTo()} + ' 废止）'"></option>
+        </select>
+        <input type="text" name="operator" placeholder="操作人（工号/姓名）"/>
+        <textarea name="reason" placeholder="回滚原因（必填）：为什么退回旧口径"></textarea>
+        <div class="actions"><button class="danger" type="submit">按旧版内容生成新版本</button></div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>这页的规则</h2>
+      <ul>
+        <li>三类边分列：登记声明、规则派生、来源不明。派生栏空不等于没有派生依赖。</li>
+        <li>下游只展开两级；再往下由各自口径的影响清单继续看。</li>
+        <li>环存在且无豁免记录时，发布按钮禁用；提交地址同一条规则也拦，不靠界面提示当权限。</li>
+        <li>豁免与回滚都要操作人和理由，两者都入审计。</li>
+      </ul>
+    </div>
+
+  </div>
+
+</div>
+</body>
+</html>

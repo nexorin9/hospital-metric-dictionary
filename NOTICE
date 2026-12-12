@@ -1,0 +1,15 @@
+hospital-metric-dictionary
+Copyright (c) 2026 hospital-metric-dictionary contributors
+
+本项目为医院统计口径字典与字段对照的院内信息化工具，采用 MIT 许可（见 LICENSE）。
+
+随仓库提供的样例数据（src/main/resources/sample-data/）与 tools/ 下的本地协议替身
+均为脱敏夹具，仅用于本机演示与实测截图采集：
+- 不含任何真实患者身份信息、病案首页数据、费用明细或真实科室报表；
+- 口径编码、列名、金额、批次号与时间戳均为构造值，不对应任何真实业务口径；
+- tools/writeback_sink.py、tools/text_file_server.py 是本机演示用的协议替身，
+  **不是**最终对接方式。院内接入请按 README「对接现有系统」一节配置
+  报表来源（只读）、术语服务（只读）与主数据写回三条对接面及其环境变量凭据位。
+
+本项目输出仅为口径与字段的对照与核对材料，不提供诊断或治疗建议，不自动签名或代签；
+所有确认、发布与处置动作均须由医务人员人工执行并留痕。

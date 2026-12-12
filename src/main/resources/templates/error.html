@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <title>口径展开未完成 · 统计口径字典</title>
+  <style>
+    body { margin: 0; padding: 48px 20px; background: #f5f7fa; color: #1c2430;
+           font: 15px/1.65 "Microsoft YaHei", "PingFang SC", sans-serif; }
+    .wrap { max-width: 680px; margin: 0 auto; }
+    .box { background: #fff; border: 1px solid #dde3ea; border-left: 4px solid #a03030;
+           border-radius: 6px; padding: 20px 22px; }
+    h1 { font-size: 19px; margin: 0 0 10px; }
+    code { font-family: Consolas, monospace; background: #fdf1f1; padding: 2px 7px; border-radius: 3px;
+           font-size: 13px; }
+    p { margin: 8px 0; }
+    a { color: #1f5f8b; }
+    .sub { color: #6b7787; font-size: 13px; margin-top: 16px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="box">
+    <h1>这次没有展开出候选口径</h1>
+    <p>错误码：<code th:text="${error_code}">ERROR</code></p>
+    <p th:text="${message}">原因说明</p>
+    <p class="sub">接口调用方走 <code>POST /api/expand</code> 时会收到同一条错误码的 JSON。</p>
+  </div>
+  <p><a href="/">← 回到诉求输入页</a></p>
+</div>
+</body>
+</html>

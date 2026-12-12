@@ -1,0 +1,39 @@
+# 环境与凭据（严禁入库）
+.env
+.env.local
+*.env
+
+# 构建产物
+target/
+build/
+dist/
+*.jar
+*.war
+
+# 运行时数据与日志
+logs/
+data/
+tmp/
+temp/
+.cache/
+*.log
+*.tmp
+*.temp
+*.db
+*.mv.db
+*.trace.db
+out/
+
+# 缓存与 IDE
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.idea/
+.vscode/
+*.iml
+
+# round 元数据（不属于产品）
+score.json
+
+# 注意：qrcode.jpg、docs/concepts/、docs/screenshots/ 属于仓库内容，**不得**排除

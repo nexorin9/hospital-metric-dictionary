@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <title>统计口径字典 · 取数诉求展开</title>
+  <style>
+    :root {
+      --ink: #1c2430;
+      --muted: #6b7787;
+      --line: #dde3ea;
+      --bg: #f5f7fa;
+      --accent: #1f5f8b;
+      --ok: #1f7a4d;
+      --warn: #a8611a;
+      --bad: #a03030;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px 20px 60px; background: var(--bg); color: var(--ink);
+           font: 15px/1.65 "Microsoft YaHei", "PingFang SC", "Source Han Sans SC", sans-serif; }
+    .wrap { max-width: 1080px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    h2 { font-size: 16px; margin: 28px 0 10px; padding-left: 9px; border-left: 3px solid var(--accent); }
+    .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+    form { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 16px; }
+    input[type=text] { width: 100%; padding: 10px 12px; font-size: 15px; border: 1px solid var(--line);
+                       border-radius: 4px; font-family: inherit; }
+    button { margin-top: 10px; padding: 9px 22px; background: var(--accent); color: #fff;
+             border: 0; border-radius: 4px; font-size: 15px; cursor: pointer; }
+    button:hover { background: #17496b; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line);
+            border-radius: 6px; overflow: hidden; }
+    th, td { text-align: left; padding: 9px 11px; border-bottom: 1px solid var(--line);
+             vertical-align: top; font-size: 14px; }
+    th { background: #eef2f6; font-weight: 600; white-space: nowrap; }
+    tr:last-child td { border-bottom: 0; }
+    code, .mono { font-family: Consolas, "Courier New", monospace; font-size: 13px; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px;
+            margin-bottom: 14px; }
+    .kv { display: grid; grid-template-columns: 108px 1fr; gap: 4px 12px; font-size: 14px; }
+    .kv dt { color: var(--muted); }
+    .kv dd { margin: 0; }
+    .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px;
+           border: 1px solid currentColor; }
+    .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+    .notice { padding: 10px 13px; border-radius: 4px; font-size: 14px; margin: 12px 0; }
+    .notice.bad { background: #fdf1f1; border: 1px solid #e7c3c3; }
+    .notice.warn { background: #fdf7ee; border: 1px solid #e8d4b4; }
+    .text-toggle { cursor: pointer; color: var(--accent); }
+    .text-toggle:hover { text-decoration: underline; }
+    .caliber-text { display: none; background: #fbfcfd; border-left: 3px solid var(--accent);
+                    padding: 10px 13px; margin: 6px 0 12px; white-space: pre-wrap; }
+    .caliber-text.open { display: block; }
+    ul.tags { margin: 4px 0 0; padding-left: 18px; }
+
+    /* 实时事件面板：本服务常驻，口径待确认/确认结论/写回失败靠这条连接推到眼前 */
+    .live { background: #fff; border: 1px solid var(--line); border-radius: 6px; margin: 14px 0 0; }
+    .live-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+                 border-bottom: 1px solid var(--line); }
+    .live-head h2 { margin: 0; padding: 0; border: 0; font-size: 15px; }
+    .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #b8c0ca; }
+    .live-dot.on { background: var(--ok); }
+    .live-dot.off { background: var(--bad); }
+    .live-state { color: var(--muted); font-size: 13px; margin-left: auto; }
+    .live-list { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; }
+    .live-list li { padding: 9px 14px; border-bottom: 1px solid var(--line); font-size: 14px; }
+    .live-list li:last-child { border-bottom: 0; }
+    .live-list .seq { color: var(--muted); margin-right: 8px; font-size: 12px; }
+    .live-empty { padding: 14px; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>统计口径字典 · 取数诉求展开</h1>
+  <div class="sub">
+    贴一句中文取数诉求，看这台机器把它理解成了哪几条口径。候选口径只读，不推进状态、不回写。
+    相对期间按 <span class="mono" th:text="${today}">—</span> 折算。
+  </div>
+
+  <form method="post" action="/expand">
+    <input type="text" name="request" th:value="${request}" placeholder="例如：上个月住院次均费用统方">
+    <button type="submit">展开候选口径</button>
+  </form>
+
+  <div class="notice warn" th:if="${error}" th:text="${error}">输入提示</div>
+
+  <div class="notice" th:if="${terminology != null and !terminology.online}"
+       th:classappend="${terminology.status == '未配置对接端点' ? 'warn' : 'bad'}">
+    术语服务对接状态：<b th:text="${terminology.status}">未配置对接端点</b>
+    <span class="mono" th:text="${terminology.errorCode}">TERMS_NOT_CONFIGURED</span>
+    —— <span th:text="${terminology.message}">未配置对接端点</span>。
+    术语对照是可选增强，未配置时<b>不会</b>用本地假结果顶上。
+  </div>
+
+  <section class="live" id="live">
+    <div class="live-head">
+      <span class="live-dot" id="live-dot"></span>
+      <h2>实时事件</h2>
+      <span class="tag warn">新待确认映射</span>
+      <span class="tag ok">确认结果</span>
+      <span class="tag bad">写回失败</span>
+      <span class="live-state" id="live-state">连接中……</span>
+    </div>
+    <ul class="live-list" id="live-list"></ul>
+    <div class="live-empty" id="live-empty">还没有事件。服务会一直开着，有新待确认映射、确认结论或写回失败时自动出现在这里。</div>
+  </section>
+
+  <div th:if="${result != null}">
+
+    <h2>一、这台机器怎么理解这句话</h2>
+    <div class="card">
+      <dl class="kv">
+        <dt>诉求原文</dt><dd th:text="${result.request}">—</dd>
+        <dt>转成表达式</dt><dd class="mono" th:text="${result.expression}">—</dd>
+        <dt>解析形式</dt>
+        <dd><span th:text="${result.parsedForm}">—</span>
+            <span class="mono" th:text="${result.formNote}">—</span></dd>
+        <dt>层级路径</dt><dd th:text="${result.levelPath} ?: '（未指定层级）'">—</dd>
+        <dt>时间窗</dt>
+        <dd class="mono"
+            th:text="${result.facets['window_from'] != null
+                       ? result.facets['window_from'] + ' ~ ' + result.facets['window_to'] : '（未指定）'}">—</dd>
+        <dt>排除项</dt>
+        <dd th:if="${#lists.isEmpty(result.facets['exclusions'])}">（无）</dd>
+        <dd th:unless="${#lists.isEmpty(result.facets['exclusions'])}">
+          <span class="mono" th:each="e, it : ${result.facets['exclusions']}"
+                th:text="${it.index > 0 ? ',' + e : e}">—</span>
+        </dd>
+        <dt>命中关键词</dt>
+        <dd th:if="${#lists.isEmpty(result.mapping.matchedKeywords)}">（无）</dd>
+        <dd th:unless="${#lists.isEmpty(result.mapping.matchedKeywords)}">
+          <span class="tag" th:each="k : ${result.mapping.matchedKeywords}" th:text="${k}">—</span>
+        </dd>
+        <dt>未映射词</dt>
+        <dd th:if="${#lists.isEmpty(result.mapping.unmappedTerms)}">（无）</dd>
+        <dd th:unless="${#lists.isEmpty(result.mapping.unmappedTerms)}">
+          <span class="tag warn" th:each="t : ${result.mapping.unmappedTerms}" th:text="${t}">—</span>
+        </dd>
+      </dl>
+      <div class="notice warn" th:if="${!#lists.isEmpty(result.mapping.unmappedTerms)}">
+        划线以外的词没进映射判据。候选集仍按已识别部分给出，但要确认这些词不影响取数结果。
+      </div>
+    </div>
+
+    <h2>
+      二、候选口径 <span th:if="${result.blocked}" class="tag bad">已阻断</span>
+      <span th:unless="${result.blocked}" class="tag ok" th:text="'共 ' + ${result.candidateCount} + ' 条'">共 0 条</span>
+    </h2>
+
+    <div class="notice bad" th:if="${result.blocked}">
+      <b th:text="${result.errorCode}">—</b>：<span th:text="${result.errorMessage}">—</span>
+    </div>
+
+    <table th:if="${!#lists.isEmpty(result.candidates)}">
+      <thead>
+      <tr><th>口径编码</th><th>版本</th><th>口径名称</th><th>生效期间</th><th>状态</th><th>口径原文</th></tr>
+      </thead>
+      <tbody>
+      <tr th:each="c : ${result.candidates}">
+        <td class="mono" th:text="${c.caliberCode}">—</td>
+        <td th:text="'v' + ${c.version}">—</td>
+        <td th:text="${c.caliberName}">—</td>
+        <td class="mono" th:text="${c.effectivePeriod}">—</td>
+        <td>
+          <span class="tag"
+                th:classappend="${c.status == 'PUBLISHED' ? 'ok' : (c.status == 'RETIRED' ? 'bad' : 'warn')}"
+                th:text="${c.status}">—</span>
+        </td>
+        <td>
+          <span class="text-toggle"
+                th:attr="onclick=|document.getElementById('txt-${c.caliberCode}-${c.version}').classList.toggle('open')|">点开看口径原文</span>
+          <div th:id="|txt-${c.caliberCode}-${c.version}|" class="caliber-text" th:text="${c.caliberText}">原文</div>
+          <div class="mono" style="margin-top:6px;color:#6b7787;font-size:12px"
+               th:if="${!#lists.isEmpty(c.declaredDownstream)}">
+            下游：<span th:text="${#strings.listJoin(c.declaredDownstream, '、')}">—</span>
+          </div>
+        </td>
+      </tr>
+      </tbody>
+    </table>
+
+    <div class="card" th:if="${#lists.isEmpty(result.candidates) and !result.blocked}">
+      没有口径命中这组判据。请看下方被挡下的原因，或让口径管理员补齐口径。
+    </div>
+
+    <h2 th:if="${!#lists.isEmpty(result.rejected)}">三、为什么少了几条</h2>
+    <table th:if="${!#lists.isEmpty(result.rejected)}">
+      <thead><tr><th>口径编码</th><th>版本</th><th>被挡原因</th></tr></thead>
+      <tbody>
+      <tr th:each="r : ${result.rejected}">
+        <td class="mono" th:text="${r.caliberCode}">—</td>
+        <td th:text="'v' + ${r.version}">—</td>
+        <td>
+          <ul class="tags"><li th:each="reason : ${r.reasons}" th:text="${reason}">—</li></ul>
+        </td>
+      </tr>
+      </tbody>
+    </table>
+
+    <h2 th:if="${!#lists.isEmpty(result.warnings)}">四、提示</h2>
+    <div class="notice warn" th:each="w : ${result.warnings}" th:text="${w}">—</div>
+
+    <h2 th:if="${!#lists.isEmpty(result.warnings)} or ${!#lists.isEmpty(result.rejected)} or ${!#lists.isEmpty(result.candidates)}">口径集是怎么筛出来的</h2>
+    <div class="card">
+      发布前校验规则：<span class="mono" th:text="${result.rulesName}">—</span>
+      （指纹 <span class="mono" th:text="${result.ruleFingerprint}">—</span>，
+      <span th:text="${result.ruleCacheHit} ? '命中编译缓存' : '本次重新编译'">—</span>）
+      <br>
+      候选集经「已废止 → 时间窗重叠 → 排除项 → 口径层级 → 发布前校验规则」逐层筛选；
+      命中口径<b>不推进状态</b>，确认发布仍需人工在口径管理员环节完成。
+    </div>
+  </div>
+
+  <div class="notice warn" style="margin-top:28px" th:if="${result == null and error == null}">
+    先写一句取数诉求。示例：<code>上个月住院次均费用统方</code>、<code>门诊诊断人次 不含退号 2026-09-01/2026-09-30</code>。
+  </div>
+</div>
+  <script>
+    (function () {
+      var list = document.getElementById('live-list');
+      var empty = document.getElementById('live-empty');
+      var dot = document.getElementById('live-dot');
+      var state = document.getElementById('live-state');
+      var seen = 0;   // 已经渲染过的最大事件序号；EventSource 自带 Last-Event-ID 重连，这里再兜一次底
+      var source = null;
+
+      function fmtTime(iso) {
+        if (!iso) { return ''; }
+        var d = new Date(iso);
+        return isNaN(d.getTime()) ? '' : d.toTimeString().slice(0, 8);
+      }
+
+      function add(ev) {
+        if (ev.seq <= seen) { return; }   // 同一条不显示两遍
+        seen = ev.seq;
+        if (empty) { empty.style.display = 'none'; }
+        var li = document.createElement('li');
+        li.className = ev.severity || '';
+
+        var seq = document.createElement('span');
+        seq.className = 'seq mono';
+        seq.textContent = '#' + ev.seq + ' ' + fmtTime(ev.occurredAt);
+
+        var tag = document.createElement('span');
+        tag.className = 'tag ' + (ev.severity || '');
+        tag.textContent = ev.label || ev.type;
+
+        var text = document.createElement('span');
+        text.textContent = ' ' + (ev.summary || '')
+          + (ev.detail && ev.detail.errorCode ? ' [' + ev.detail.errorCode + ']' : '');
+
+        li.appendChild(seq);
+        li.appendChild(tag);
+        li.appendChild(text);
+        list.insertBefore(li, list.firstChild);
+      }
+
+      function connect() {
+        source = new EventSource('/api/events/stream?clientId=web');
+        dot.className = 'live-dot on';
+        state.textContent = '已连接，事件实时到达';
+
+        ['new-pending-mapping', 'mapping-confirmed', 'writeback-failed',
+         'mapping-conflict', 'error-surfaced'].forEach(function (name) {
+          source.addEventListener(name, function (e) {
+            try { add(JSON.parse(e.data)); } catch (err) { /* 半截事件直接丢掉，不污染列表 */ }
+          });
+        });
+
+        source.onerror = function () {
+          dot.className = 'live-dot off';
+          state.textContent = '连接断开，正在重连……';
+        };
+      }
+
+      connect();
+    })();
+  </script>
+</body>
+</html>

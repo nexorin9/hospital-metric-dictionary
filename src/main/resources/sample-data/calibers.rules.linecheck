@@ -1,0 +1,15 @@
+# 院内口径发布前校验规则（行式语法，扩展名 linecheck）
+# 一行一条断言；空行与 # 开头的行忽略。
+# 任一条命中即阻断该条口径，不做「警告后放行」。
+
+# 口径编码与名称是院内对账的唯一锚点，不允许留空
+REQUIRE caliber_code NOT_BLANK
+REQUIRE caliber_name NOT_BLANK
+
+# 口径说明必须写清楚范围与例外，留「待定」「占位」的一律退回业务科室补写
+REQUIRE caliber_text NOT_BLANK
+REQUIRE caliber_text NOT_CONTAINS 待定
+REQUIRE caliber_text NOT_CONTAINS 占位
+
+# 已废止口径不得进入发布/展开流程
+REJECT status EQUALS RETIRED

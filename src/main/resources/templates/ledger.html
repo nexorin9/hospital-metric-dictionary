@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <title>统计口径字典 · 口径对照表导出</title>
+  <style>
+    :root {
+      --ink: #1c2430;
+      --muted: #6b7787;
+      --line: #dde3ea;
+      --bg: #f5f7fa;
+      --accent: #1f5f8b;
+      --ok: #1f7a4d;
+      --warn: #a8611a;
+      --bad: #a03030;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px 20px 60px; background: var(--bg); color: var(--ink);
+           font: 15px/1.65 "Microsoft YaHei", "PingFang SC", "Source Han Sans SC", sans-serif; }
+    .wrap { max-width: 1240px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    h2 { font-size: 16px; margin: 28px 0 10px; padding-left: 9px; border-left: 3px solid var(--accent); }
+    .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+    form { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 16px; }
+    input[type=text] { width: 100%; padding: 10px 12px; font-size: 15px; border: 1px solid var(--line);
+                       border-radius: 4px; font-family: inherit; }
+    button { margin-top: 10px; padding: 9px 22px; background: var(--accent); color: #fff;
+             border: 0; border-radius: 4px; font-size: 15px; cursor: pointer; }
+    button:hover { background: #17496b; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line);
+            border-radius: 6px; overflow: hidden; }
+    th, td { text-align: left; padding: 9px 11px; border-bottom: 1px solid var(--line);
+             vertical-align: top; font-size: 14px; }
+    th { background: #eef2f6; font-weight: 600; }
+    tr:last-child td { border-bottom: 0; }
+    code, .mono { font-family: Consolas, "Courier New", monospace; font-size: 13px; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px;
+            margin-bottom: 14px; }
+    .kv { display: grid; grid-template-columns: 96px 1fr; gap: 4px 12px; font-size: 14px; }
+    .kv dt { color: var(--muted); }
+    .kv dd { margin: 0; }
+    .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px;
+           border: 1px solid currentColor; white-space: nowrap; }
+    .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+    .notice { padding: 10px 13px; border-radius: 4px; font-size: 14px; margin: 12px 0; }
+    .notice.warn { background: #fdf7ee; border: 1px solid #e8d4b4; }
+    .notice.bad { background: #fdf1f1; border: 1px solid #e7c3c3; }
+    .download { display: inline-block; margin-top: 8px; padding: 8px 18px; background: var(--ok);
+                color: #fff; border-radius: 4px; font-size: 14px; text-decoration: none; }
+    .empty-cell { color: var(--muted); }
+    .spec th { width: 160px; }
+    .spec td { color: var(--muted); }
+    .sheet-tag { display: inline-block; padding: 2px 10px; border-radius: 3px; font-size: 12px;
+                 background: #eef2f6; color: var(--accent); margin-right: 8px; }
+    .sheet-tag.alt { background: #fdf7ee; color: var(--warn); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>统计口径字典 · 口径对照表导出</h1>
+  <div class="sub">
+    这一页把某个报表视图本轮的挂载结果导出成一份对照表。文件里是<b>两片</b>：
+    上半片是口径对照表本体，每一行都是一条可用的映射；下半片是挂不上的列附片，
+    每一行都<b>还没有口径</b>。两片标题与表头都不同，谁也不会把附片行当成映射用。
+    导出是只读动作，不会把提案变成已发布，也不会把没人确认的行写成已确认。
+  </div>
+
+  <form method="get" th:action="@{/ledger}">
+    <label for="view">要导出哪个视图的本轮结果（填报表视图名，例如 <code>v_stat_outpatient</code>）</label>
+    <input type="text" id="view" name="view" th:value="${view}" placeholder="报表视图名">
+    <button type="submit">查看本轮对照表</button>
+  </form>
+
+  <div th:if="${!produced}" class="notice warn">
+    本批<b>未产出</b>挂载结果。视图 <span class="mono" th:text="${view}">—</span> 这一轮还没有跑过列挂载，
+    这里给不出对照表——「没跑过」和「一列都挂上了」是两回事，不能拿一张空表去对账。
+    先在主屏跑一次本批挂载，再回到本页导出。
+  </div>
+
+  <div th:if="${produced}">
+    <div class="card">
+      <dl class="kv">
+        <dt>报表视图</dt><dd class="mono" th:text="${batch.viewName}">—</dd>
+        <dt>批次号</dt>
+        <dd th:text="${batch.batchNo.isBlank()} ? '（本轮未登记）' : ${batch.batchNo}">—</dd>
+        <dt>已挂载</dt>
+        <dd><span class="tag ok" th:text="${batch.mappedCount()} + ' 条'">0 条</span>
+            <span class="tag warn" th:text="${batch.unmappedCount()} + ' 条挂不上'">0 条</span></dd>
+        <dt>置信门槛</dt><dd th:text="${#numbers.formatDecimal(batch.threshold, 1, 2)}">—</dd>
+        <dt>跑完了吗</dt>
+        <dd th:if="${batch.hasPendingDisposition()}">
+          <span class="tag bad">还没跑完</span>
+          <span>附片里还有 <b th:text="${batch.unmappedCount()}">0</b> 条挂不上的列没登记处置，
+            这些列下次重跑仍会挂不上。</span>
+        </dd>
+        <dd th:unless="${batch.hasPendingDisposition()}">
+          <span class="tag ok">本批已跑完</span>
+          <span>附片里的列都已有处置结论。</span>
+        </dd>
+      </dl>
+      <a class="download" th:href="@{/ledger/export.csv(view=${batch.viewName})}"
+         th:text="'下载对照表（' + ${fileName} + '）'">下载对照表</a>
+      <div class="sub" style="margin-top:10px">
+        同一批次重复导出，得到的文件内容与文件名完全一致；文件名里不含导出时刻，
+        不会在磁盘上堆出一堆内容相同的「02 次、03 次」副本。
+      </div>
+    </div>
+
+    <h2><span class="sheet-tag">第一片</span>口径对照表本体 · 每一行都是一条可用的映射</h2>
+    <table th:if="${!batch.mappedRows.isEmpty()}">
+      <thead>
+      <tr>
+        <th>口径编码</th><th>口径名称</th><th>生效期间</th>
+        <th>报表视图</th><th>列序号</th><th>列名</th>
+        <th>置信度</th><th>确认人</th><th>确认时间</th><th>当前状态</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr th:each="r : ${batch.mappedRows}">
+        <td class="mono" th:text="${r.caliberCode}">—</td>
+        <td th:text="${r.caliberName}">—</td>
+        <td class="mono" th:text="${r.effectiveRange()}">—</td>
+        <td class="mono" th:text="${r.viewName}">—</td>
+        <td th:text="${r.colOrdinal}">—</td>
+        <td th:text="${r.colName}">—</td>
+        <td th:text="${#numbers.formatDecimal(r.confidence, 1, 2)}">—</td>
+        <td th:if="${r.humanConfirmed()}" th:text="${r.confirmedBy}">—</td>
+        <td th:if="${r.humanConfirmed()}" class="mono" th:text="${r.confirmedAt}">—</td>
+        <td th:unless="${r.humanConfirmed()}" colspan="2" class="empty-cell">还没有人确认</td>
+        <td th:text="${r.caliberStatus}">—</td>
+      </tr>
+      </tbody>
+    </table>
+    <div th:if="${batch.mappedRows.isEmpty()}" class="notice warn">
+      本批一列都没挂上口径。对照表本体没有数据行——请到挂不上的列清单页看原因。
+    </div>
+
+    <h2><span class="sheet-tag alt">第二片</span>挂不上的列附片 · 每一行都还没有口径</h2>
+    <table th:if="${!batch.unmappedRows.isEmpty()}">
+      <thead>
+      <tr>
+        <th>视图</th><th>列序号</th><th>列名</th>
+        <th>挂不上原因</th><th>最近候选口径（仅参考）</th><th>处置状态</th><th>处置人</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr th:each="r : ${batch.unmappedRows}">
+        <td class="mono" th:text="${r.viewName}">—</td>
+        <td th:text="${r.colOrdinal}">—</td>
+        <td th:text="${r.colName}">—</td>
+        <td th:text="${r.failureCode == null ? '（未归类）' : r.failureCode.zh()}">—</td>
+        <td th:text="${r.nearestText()}">—</td>
+        <td th:if="${r.disposed()}" class="ok" th:text="${r.dispositionStatus}">—</td>
+        <td th:unless="${r.disposed()}" class="warn" th:text="${r.dispositionStatus}">—</td>
+        <td th:text="${#strings.isEmpty(r.dispositionBy)} ? '—' : ${r.dispositionBy}">—</td>
+      </tr>
+      </tbody>
+    </table>
+    <div th:if="${batch.unmappedRows.isEmpty()}" class="notice warn">
+      附片没有数据行：这一批每一列都挂上了口径。
+    </div>
+
+    <h2>导出文件里每一列是什么意思</h2>
+    <div class="sub">
+      下面这份说明与导出文件的表头同源，页面改了、文件也跟着改，不会两处解释打架。
+      「最近候选口径」只是参考，<b>不是</b>挂载结果；附片最后一列
+      <code>target_code</code> 恒为空，是刻意留的——收到文件的人一眼就能看出这一行没有口径，
+      不会顺手把候选抄进下游表格。
+    </div>
+
+    <h2><span class="sheet-tag">第一片</span>口径对照表本体 · 列说明</h2>
+    <table class="spec">
+      <thead><tr><th>列名</th><th>这一列写的是什么</th></tr></thead>
+      <tbody>
+      <tr th:each="c : ${mappedColumns}">
+        <td th:text="${c.header}">—</td>
+        <td th:text="${c.meaning}">—</td>
+      </tr>
+      </tbody>
+    </table>
+
+    <h2><span class="sheet-tag alt">第二片</span>挂不上的列附片 · 列说明</h2>
+    <table class="spec">
+      <thead><tr><th>列名</th><th>这一列写的是什么</th></tr></thead>
+      <tbody>
+      <tr th:each="c : ${unmappedColumns}">
+        <td th:text="${c.header}">—</td>
+        <td th:text="${c.meaning}">—</td>
+      </tr>
+      </tbody>
+    </table>
+
+    <div class="notice warn">
+      本页只是把本轮的挂载结果<b>导出成文件</b>，不替任何人做决定：
+      确认挂载要回到待确认映射页，写口径定义要回到口径字典。
+      导出件上「确认人」为空就说明这一条还没人签字，不能当成已经认可的映射。
+    </div>
+  </div>
+</div>
+</body>
+</html>

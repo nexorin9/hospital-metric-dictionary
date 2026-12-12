@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <title>统计口径字典 · 候选口径集主屏</title>
+  <style>
+    :root {
+      --ink: #1c2430;
+      --muted: #6b7787;
+      --line: #dde3ea;
+      --bg: #f5f7fa;
+      --accent: #1f5f8b;
+      --ok: #1f7a4d;
+      --warn: #a8611a;
+      --bad: #a03030;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px 20px 60px; background: var(--bg); color: var(--ink);
+           font: 15px/1.65 "Microsoft YaHei", "PingFang SC", "Source Han Sans SC", sans-serif; }
+    .wrap { max-width: 1180px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    h2 { font-size: 16px; margin: 0 0 10px; padding-left: 9px; border-left: 3px solid var(--accent); }
+    h3 { font-size: 14px; margin: 12px 0 6px; color: var(--muted); }
+    .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line);
+            border-radius: 6px; overflow: hidden; }
+    th, td { text-align: left; padding: 9px 11px; border-bottom: 1px solid var(--line);
+             vertical-align: top; font-size: 14px; }
+    th { background: #eef2f6; font-weight: 600; white-space: nowrap; }
+    tr:last-child td { border-bottom: 0; }
+    code, .mono { font-family: Consolas, "Courier New", monospace; font-size: 13px; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px;
+            margin-bottom: 14px; }
+    .kv { display: grid; grid-template-columns: 108px 1fr; gap: 4px 12px; font-size: 14px; }
+    .kv dt { color: var(--muted); }
+    .kv dd { margin: 0; }
+    .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px;
+           border: 1px solid currentColor; }
+    .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+    .notice { padding: 10px 13px; border-radius: 4px; font-size: 14px; margin: 12px 0; }
+    .notice.bad { background: #fdf1f1; border: 1px solid #e7c3c3; }
+    .notice.warn { background: #fdf7ee; border: 1px solid #e8d4b4; }
+    .text-toggle { cursor: pointer; color: var(--accent); }
+    .text-toggle:hover { text-decoration: underline; }
+    .caliber-text { display: none; background: #fbfcfd; border-left: 3px solid var(--accent);
+                    padding: 10px 13px; margin: 6px 0 12px; white-space: pre-wrap; }
+    .caliber-text.open { display: block; }
+
+    /* 主屏布局：左侧候选口径集，右侧挂载结果 + 挂不上的列（三片各占一块） */
+    .screen { display: grid; grid-template-columns: 380px 1fr; gap: 18px; align-items: start; }
+    .batch-bar { background: #fff; border: 1px solid var(--line); border-radius: 6px;
+                 padding: 12px 16px; margin-bottom: 16px; }
+    .batch-bar .kv { grid-template-columns: 92px 1fr; }
+    .panel { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px;
+             margin-bottom: 16px; }
+    .panel-title { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+    .panel-title h2 { margin: 0; }
+    .panel-count { color: var(--muted); font-size: 13px; }
+    .cal { border: 1px solid var(--line); border-radius: 5px; padding: 10px 12px; margin-bottom: 10px; }
+    .cal.retired { background: #fbfbfc; border-style: dashed; }
+    .cal-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .cal-name { font-weight: 600; }
+    .cal-period { color: var(--muted); font-size: 12px; }
+    .review { color: var(--warn); font-size: 12px; }
+    .confidence { font-family: Consolas, "Courier New", monospace; }
+    .empty { color: var(--muted); font-size: 13px; padding: 10px 0; }
+    form.search { margin-bottom: 16px; }
+    input[type=text] { width: 100%; padding: 10px 12px; font-size: 15px; border: 1px solid var(--line);
+                       border-radius: 4px; font-family: inherit; }
+    button { margin-top: 10px; padding: 9px 22px; background: var(--accent); color: #fff;
+             border: 0; border-radius: 4px; font-size: 15px; cursor: pointer; }
+    button:hover { background: #17496b; }
+    @media (max-width: 960px) { .screen { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>统计口径字典 · 候选口径集主屏</h1>
+  <p class="sub">
+    一屏之内看清三件事：候选口径有哪些、本批列挂到了哪条口径、哪些列挂不上。
+    三个问题对应三片区域，互不混排——<b>挂不上的列单列一片</b>，不会混进挂载结果里被当成已认可映射。
+  </p>
+
+  <!-- 上方：本批批次信息 -->
+  <form class="search" method="get" th:action="@{/main/expand}">
+    <input type="hidden" name="view" th:value="${viewName}">
+    <input type="text" name="request" th:value="${request}" placeholder="写一句口径诉求句，例如：门诊次均费用按年龄段拆">
+    <button type="submit">出候选口径集</button>
+  </form>
+
+  <div class="batch-bar" id="batch-header">
+    <div class="kv">
+      <dt>本批视图</dt><dd class="mono" th:text="${screen.header.viewName}">-</dd>
+      <dt>批次号</dt><dd class="mono" th:text="${screen.header.batchNo != '' ? screen.header.batchNo : '本批未产出'}">-</dd>
+      <dt>诉求句</dt><dd th:text="${screen.header.request != '' ? screen.header.request : '还没写诉求'}">-</dd>
+      <dt>本批列数</dt><dd th:text="|${screen.header.totalColumns} 列：挂上 ${screen.header.matchedCount} 列，挂不上 ${screen.header.unmappedCount} 列|">-</dd>
+      <dt>挂载阈值</dt><dd class="mono" th:text="${screen.header.thresholdText}">-</dd>
+      <dt>口径库基准日</dt><dd class="mono" th:text="${today}">-</dd>
+    </div>
+  </div>
+
+  <div class="notice bad" th:if="${formError != null}" th:text="${formError}"></div>
+  <div class="notice bad" th:if="${screen.blocked}" id="expand-error"
+       th:text="|展开被拦下：${screen.errorCode} ${screen.errorMessage}|"></div>
+  <div class="notice warn" th:if="${screen.warnings != null and !screen.warnings.isEmpty()}">
+    <div th:each="w : ${screen.warnings}" th:text="${w}"></div>
+  </div>
+
+  <div class="screen">
+
+    <!-- 左片：候选口径集（含口径原文全文、生效期间；已废止版本另起一片） -->
+    <div>
+      <div class="panel" id="candidate-panel">
+        <div class="panel-title">
+          <h2>候选口径集</h2>
+          <span class="panel-count" th:text="|现行 ${screen.activeCandidateCount} 条|">-</span>
+        </div>
+        <div class="empty" th:if="${screen.activeCandidateCount == 0}">
+          还没有候选口径。先在上方写一句口径诉求句，本片会列出候选口径原文与生效期间。
+        </div>
+        <div class="cal" th:each="c : ${screen.activeCandidates}">
+          <div class="cal-head">
+            <span class="mono" th:text="${c.label}">-</span>
+            <span class="cal-name" th:text="${c.caliberName}">-</span>
+            <span class="tag ok" th:if="${c.status == 'ACTIVE'}" th:text="${c.status}">-</span>
+            <span class="tag warn" th:if="${c.status != 'ACTIVE'}" th:text="${c.status}">-</span>
+          </div>
+          <div class="cal-period" th:text="|生效期间：${c.effectivePeriod}|">-</div>
+          <div>
+            <span class="text-toggle"
+                  th:attr="onclick=|document.getElementById('txt-${c.caliberCode}-${c.version}').classList.toggle('open')|">点开看口径原文</span>
+            <span th:text="|（口径原文，共 ${#strings.length(c.caliberText)} 字）|"></span>
+          </div>
+          <div th:id="|txt-${c.caliberCode}-${c.version}|" class="caliber-text"
+               th:text="${c.caliberText}">口径原文</div>
+          <div class="cal-period" th:if="${!c.declaredDownstream.isEmpty()}"
+               th:text="|下游已声明使用：${#strings.toString(c.declaredDownstream)}|"></div>
+        </div>
+      </div>
+
+      <!-- 已废止版本单独成片，不与现行版本混排 -->
+      <div class="panel" id="retired-panel" th:if="${screen.retiredCandidateCount > 0}">
+        <div class="panel-title">
+          <h2>已废止版本（勿按现行口径统计）</h2>
+          <span class="panel-count" th:text="|${screen.retiredCandidateCount} 条|">-</span>
+        </div>
+        <div class="cal retired" th:each="c : ${screen.retiredCandidates}">
+          <div class="cal-head">
+            <span class="mono" th:text="${c.label}">-</span>
+            <span class="cal-name" th:text="${c.caliberName}">-</span>
+            <span class="tag bad" th:text="${c.status}">-</span>
+          </div>
+          <div class="cal-period" th:text="|生效期间：${c.effectivePeriod}|">-</div>
+          <div>
+            <span class="text-toggle"
+                  th:attr="onclick=|document.getElementById('txt-r-${c.caliberCode}-${c.version}').classList.toggle('open')|">点开看口径原文</span>
+          </div>
+          <div th:id="|txt-r-${c.caliberCode}-${c.version}|" class="caliber-text"
+               th:text="${c.caliberText}">口径原文</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右片：本批列挂载结果 + 挂不上的列 -->
+    <div>
+      <div class="panel" id="matched-panel">
+        <div class="panel-title">
+          <h2>本批列挂载结果</h2>
+          <span class="panel-count" th:text="|${screen.matchedRows.size()} 列已挂上|">-</span>
+        </div>
+        <div class="empty" th:if="${screen.matchedRows.isEmpty()}">
+          本批未产出挂载结果（尚未跑匹配，不代表全部列都挂上了）。
+        </div>
+        <table th:unless="${screen.matchedRows.isEmpty()}">
+          <thead>
+          <tr>
+            <th>#</th><th>列名</th><th>列标识</th><th>挂到的口径</th>
+            <th>命中路径</th><th>置信度</th><th>复核标记</th><th>样例形态</th>
+          </tr>
+          </thead>
+          <tbody>
+          <tr th:each="r : ${screen.matchedRows}">
+            <td class="mono" th:text="${r.colOrdinal}">1</td>
+            <td th:text="${r.colName}">-</td>
+            <td class="mono" th:text="${r.triple}">-</td>
+            <td>
+              <span class="mono" th:text="${r.caliberCode}">-</span>
+              <span th:text="${r.caliberName}">-</span>
+            </td>
+            <td th:text="${r.pathZh}">-</td>
+            <td class="confidence" th:text="${r.confidenceText}">-</td>
+            <td>
+              <span class="review" th:if="${r.needsReview}" title="needs-review">needs-review</span>
+              <span class="ok" th:unless="${r.needsReview}">无需复核</span>
+              <div class="cal-period" th:text="${r.reviewNote}">-</div>
+            </td>
+            <td class="cal-period" th:text="${r.sampleShape}">-</td>
+          </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 挂不上的列：单独成片，绝不与已挂载列混排 -->
+      <div class="panel" id="unmapped-panel">
+        <div class="panel-title">
+          <h2 th:text="${screen.unmapped.sectionTitle}">挂不上的列（本批）</h2>
+          <span class="panel-count" th:if="${screen.unmapped.produced}"
+                th:text="${screen.unmapped.headline}">-</span>
+        </div>
+
+        <!-- 对端不可达：该片给显式错误与未判定标记，不留空白也不静默隐藏 -->
+        <div class="notice bad" id="unmapped-error" th:if="${screen.unmapped.hasError()}">
+          <div class="mono" th:text="${screen.unmapped.errorCode}">-</div>
+          <div th:text="${screen.unmapped.errorMessage}">-</div>
+          <div class="warn">本片状态：未判定（不是「判定为没有口径」）。</div>
+        </div>
+
+        <div class="empty" th:if="${!screen.unmapped.produced and !screen.unmapped.hasError()}"
+             th:text="${screen.unmapped.emptyNote()}">-</div>
+
+        <div th:if="${screen.unmapped.produced and screen.unmapped.undecided}" class="notice warn">
+          本批存在未判定列：下面的结论只是「这一轮没挂上」，不能当结论用，需重跑本批后再看。
+        </div>
+
+        <table th:if="${screen.unmapped.produced and !screen.unmapped.rows.isEmpty()}">
+          <thead>
+          <tr>
+            <th>#</th><th>列名</th><th>列标识</th><th>失败原因码</th><th>原因说明</th>
+            <th>尝试过的路径</th><th>最接近的口径（非挂载结果）</th><th>目标口径</th>
+          </tr>
+          </thead>
+          <tbody>
+          <tr th:each="u : ${screen.unmapped.rows}">
+            <td class="mono" th:text="${u.colOrdinal}">1</td>
+            <td th:text="${u.colName}">-</td>
+            <td class="mono" th:text="${u.triple}">-</td>
+            <td class="mono" th:text="${u.failureCode}">-</td>
+            <td th:text="${u.failureReason}">-</td>
+            <td class="cal-period" th:text="${u.attemptedSummary}">-</td>
+            <td class="cal-period" th:text="${u.nearestText}">-</td>
+            <td class="mono bad" th:text="${u.targetCode != '' ? u.targetCode : '（无）'}">（无）</td>
+          </tr>
+          </tbody>
+        </table>
+
+        <div class="cal-period" th:if="${screen.unmapped.produced and !screen.unmapped.reasonBreakdown.isEmpty()}">
+          原因分布：
+          <span th:each="c : ${screen.unmapped.reasonBreakdown}"
+                th:text="|${c.reasonText} ${c.count} 条　|">-</span>
+        </div>
+      </div>
+
+      <!-- 术语服务状态：主屏右上角常显，让「判定不了」这件事有出处 -->
+      <div class="panel" id="terminology-panel">
+        <h2>术语服务状态</h2>
+        <div class="kv">
+          <dt>对接端点</dt><dd class="mono" th:text="${screen.terminology.baseUrl != '' ? screen.terminology.baseUrl : '未配置'}">-</dd>
+          <dt>当前状态</dt>
+          <dd>
+            <span class="ok" th:if="${screen.terminology.online}">对端可达</span>
+            <span class="bad" th:unless="${screen.terminology.online}">对端不可达</span>
+            <span class="mono" th:text="${screen.terminology.status}">-</span>
+          </dd>
+          <dt>错误码</dt><dd class="mono" th:text="${screen.terminology.errorCode != '' ? screen.terminology.errorCode : '（无）'}">-</dd>
+          <dt>说明</dt><dd th:text="${screen.terminology.message}">-</dd>
+        </div>
+      </div>
+
+      <div class="panel" th:if="${!screen.rejected.isEmpty()}">
+        <h2>已排除的候选</h2>
+        <table>
+          <thead><tr><th>口径</th><th>版本</th><th>排除原因</th></tr></thead>
+          <tbody>
+          <tr th:each="r : ${screen.rejected}">
+            <td class="mono" th:text="${r.caliberCode}">-</td>
+            <td class="mono" th:text="${r.version}">-</td>
+            <td th:text="${#strings.toString(r.reasons)}">-</td>
+          </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <p class="sub">
+    口径原文全文与生效期间来自院内口径字典库（本页为口径争议时「现在按哪条算」的唯一出处）；
+    置信度为匹配路径给出的参考值，挂载结论仍需业务人员在本屏逐条复核后再确认。
+  </p>
+</div>
+</body>
+</html>

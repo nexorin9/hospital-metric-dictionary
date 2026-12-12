@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <title>待确认映射逐条确认 · 院内统计口径字典</title>
+  <style>
+    :root {
+      --ink: #1c2430;
+      --muted: #6b7787;
+      --line: #dde3ea;
+      --bg: #f5f7fa;
+      --accent: #1f5f8b;
+      --ok: #1f7a4d;
+      --warn: #a8611a;
+      --bad: #a03030;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--ink);
+      font-family: "Microsoft YaHei", "PingFang SC", "Source Han Sans SC", sans-serif;
+      font-size: 14px; line-height: 1.6;
+    }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 20px 24px 56px; }
+    .card {
+      background: #fff; border: 1px solid var(--line); border-radius: 6px;
+      padding: 18px 20px; margin-bottom: 18px;
+    }
+    h1 { font-size: 20px; margin: 0 0 6px; }
+    h2 { font-size: 16px; margin: 0 0 10px; color: var(--accent); }
+    .muted { color: var(--muted); }
+    .notice { border-radius: 4px; padding: 10px 14px; margin-bottom: 14px; }
+    .notice.bad { background: #fdf1f1; border: 1px solid #e8c2c2; color: var(--bad); }
+    .notice.warn { background: #fdf6ec; border: 1px solid #e8d4b0; color: var(--warn); }
+    .notice.ok { background: #eef7f2; border: 1px solid #bcdcc9; color: var(--ok); }
+    .bar { display: flex; gap: 16px; flex-wrap: wrap; align-items: baseline; margin-bottom: 10px; }
+    .kv { color: var(--muted); }
+    .kv b { color: var(--ink); font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+    th { background: #f7f9fb; font-weight: 600; white-space: nowrap; }
+    .review {
+      display: inline-block; background: var(--warn); color: #fff; border-radius: 3px;
+      padding: 0 5px; font-size: 12px; margin-left: 6px;
+    }
+    .ok { color: var(--ok); }
+    .warn { color: var(--warn); }
+    .bad { color: var(--bad); }
+    .empty { color: var(--muted); padding: 10px 0; }
+    form.inline { margin: 0; }
+    input[type=text], select, textarea {
+      width: 100%; padding: 5px 7px; border: 1px solid var(--line); border-radius: 3px;
+      font-family: inherit; font-size: 13px; background: #fff; color: var(--ink);
+    }
+    textarea { min-height: 44px; resize: vertical; }
+    button {
+      padding: 5px 14px; border-radius: 3px; border: 1px solid var(--accent);
+      background: var(--accent); color: #fff; cursor: pointer; font-size: 13px;
+      font-family: inherit;
+    }
+    button.ghost { background: #fff; color: var(--accent); }
+    button.danger { background: #fff; color: var(--bad); border-color: var(--bad); }
+    .actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+    .reason { width: 220px; }
+    .sem { min-width: 92px; }
+    .basis { color: var(--muted); font-size: 13px; }
+    .mono { font-family: Consolas, "Courier New", monospace; font-size: 12px; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="bar">
+    <h1>待确认映射逐条确认</h1>
+    <span class="kv">视图 <b th:text="${viewName}">v_stat_outpatient</b></span>
+    <a href="/main/expand" th:href="@{/main/expand(view=${viewName})}">← 回主屏</a>
+  </div>
+
+  <!-- 动作结果：成功 / 冲突 / 写回失败都留在本页，不跳走 -->
+  <div th:if="${result != null}">
+    <div class="notice ok" th:if="${result.ok}">
+      <b th:text="${result.stateText}">已生效</b>
+      <span th:text="${result.message}"></span>
+      <span th:if="${result.idempotent}" class="kv">（重复投递已按幂等键命中在册确认，未新建记录）</span>
+    </div>
+    <div class="notice warn" th:if="${!result.ok and result.conflicted}">
+      <b th:text="${result.errorCode}">CONFLICT</b>
+      <span th:text="${result.message}"></span>
+      <span class="kv">本列已有在册确认，本次不予覆盖；请刷新后看过期版本再操作。</span>
+    </div>
+    <div class="notice bad" th:unless="${result.ok or result.conflicted}">
+      <b th:text="${result.stateText}">写回未完成</b>
+      <span class="mono" th:text="${result.errorCode}"></span>
+      <span th:text="${result.message}"></span>
+      <div th:if="${result.retryable}" id="retry-entry">
+        <b>重试入口</b>
+        <span id="retry-entry-text" th:text="${result.retryEntry}"></span>
+      </div>
+      <div th:unless="${result.retryable}" class="kv" id="no-retry-entry">
+        本条未进重放队列（通常因写回端点未配置 DICT_WRITE_BASE_URL / DICT_WRITE_TOKEN）；
+        配好端点后请重新点「确认」重试。
+      </div>
+    </div>
+  </div>
+
+  <!-- 未产出提示：缺数据不得读成「全部确认完」 -->
+  <div class="notice warn" th:if="${!page.produced}" th:text="${page.emptyNote}"></div>
+
+  <!-- 待确认片：逐条列出列↔口径、置信度、依据摘要与当前状态 -->
+  <div class="card" id="pending-panel">
+    <h2>待确认映射（本批待人工复核 <span th:text="${page.pendingCount()}">0</span> 条）</h2>
+    <div class="empty" th:if="${page.produced and page.pendingCount() == 0}"
+         th:text="${page.emptyNote}">本批没有待确认的映射。</div>
+
+    <table th:if="${page.pendingCount() > 0}">
+      <thead>
+      <tr>
+        <th>列（视图#序号#列名）</th>
+        <th>目标口径</th>
+        <th>置信度 / 路径</th>
+        <th>依据摘要</th>
+        <th>当前状态</th>
+        <th>确认动作</th>
+        <th>退回</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr th:each="row : ${page.pending()}" th:id="${'pending-row-' + row.colOrdinal}">
+        <td>
+          <div th:text="${row.colName}">门诊诊断人次</div>
+          <div class="mono kv" th:text="${row.triple}">v_stat_outpatient#1#门诊诊断人次</div>
+          <div class="kv" th:text="${'批次 ' + row.batchNo}"></div>
+        </td>
+        <td>
+          <div th:text="${row.caliberName}">门诊诊断人次统计口径</div>
+          <div class="mono kv" th:text="${row.caliberCode + ' v' + row.caliberVersion}"></div>
+          <div class="basis" th:text="${row.caliberStatus}"></div>
+          <div class="kv" th:text="${'生效期间：' + row.effectivePeriod}"></div>
+          <div class="basis" th:text="${row.caliberText}"></div>
+        </td>
+        <td>
+          <div th:text="${#numbers.formatDecimal(row.confidence, 1, 2)}">0.95</div>
+          <div class="kv" th:text="${row.pathZh}">精确</div>
+          <div th:if="${row.needsReview}" class="review" title="needs-review"
+               th:text="'低于「' + ${row.pathZh} + '」路径阈值 ' + ${#numbers.formatDecimal(row.threshold, 1, 2)}">
+            needs-review
+          </div>
+        </td>
+        <td class="basis" th:text="${row.basisSummary}"></td>
+        <td>
+          <div th:text="${row.stateText}">待确认</div>
+          <div th:if="${row.retryable}" class="warn" th:text="${row.retryEntry}"></div>
+          <!-- 退回原因原文只落指纹（审计表只存依据指纹，不存原文），页面因此显示指纹，
+               不假装把原文读回来；复核人要逐字看原文，走审计回放。 -->
+          <div th:if="${!row.rejectedReason.isBlank()}" class="bad"
+               th:text="${'已退回（依据指纹 ' + row.rejectedReason + '，原文见审计回放）'}"></div>
+        </td>
+        <td>
+          <form class="inline" method="post" th:action="@{/confirm/confirm}">
+            <input type="hidden" name="view" th:value="${viewName}"/>
+            <input type="hidden" name="colOrdinal" th:value="${row.colOrdinal}"/>
+            <input type="hidden" name="colName" th:value="${row.colName}"/>
+            <input type="hidden" name="sampleFingerprint" th:value="${row.sampleFingerprint}"/>
+            <input type="hidden" name="caliberCode" th:value="${row.caliberCode}"/>
+            <input type="hidden" name="caliberVersion" th:value="${row.caliberVersion}"/>
+            <input type="hidden" name="rowVersion" th:value="${row.rowVersion}"/>
+            <input type="text" name="confirmedBy" placeholder="确认人（工号/姓名）必填"/>
+            <input type="text" name="fieldName" th:value="${row.colName}" placeholder="字段名"/>
+            <select class="sem" name="semanticType">
+              <option value="" selected="selected">语义类型…</option>
+              <option th:each="t : ${semanticTypes}" th:value="${t}" th:text="${t}"></option>
+            </select>
+            <textarea name="description"
+                      th:text="${row.caliberText != null and !row.caliberText.isBlank()} ? ${row.caliberText} : ''"
+                      placeholder="口径说明（必填）"></textarea>
+            <div class="actions"><button type="submit">确认并写回主数据</button></div>
+          </form>
+        </td>
+        <td>
+          <form class="inline" method="post" th:action="@{/confirm/reject}">
+            <input type="hidden" name="view" th:value="${viewName}"/>
+            <input type="hidden" name="colOrdinal" th:value="${row.colOrdinal}"/>
+            <input type="hidden" name="colName" th:value="${row.colName}"/>
+            <input type="hidden" name="caliberCode" th:value="${row.caliberCode}"/>
+            <input type="hidden" name="caliberVersion" th:value="${row.caliberVersion}"/>
+            <input class="reason" type="text" name="reason" placeholder="退回原因（必填）"/>
+            <input class="reason" type="text" name="operator" placeholder="操作人"/>
+            <div class="actions"><button class="danger" type="submit">退回</button></div>
+          </form>
+        </td>
+      </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- 已发布片：行来自「在册确认记录 ∩ 口径状态已发布」，未确认过的列进不来 -->
+  <div class="card" id="published-panel">
+    <h2>已发布映射（本视图已发布 <span th:text="${page.publishedCount()}">0</span> 条）</h2>
+    <div class="empty" th:if="${page.publishedCount() == 0}">
+      本视图还没有确认过的映射。未确认过的列不会出现在本片——已发布只能由上面那条「确认并写回」路径产生。
+    </div>
+    <table th:if="${page.publishedCount() > 0}">
+      <thead>
+      <tr>
+        <th>列标识</th>
+        <th>列名</th>
+        <th>目标口径</th>
+        <th>确认人</th>
+        <th>确认时间</th>
+        <th>行版本</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr th:each="row : ${page.published()}" th:id="${'published-row-' + row.colOrdinal}">
+        <td class="mono" th:text="${row.triple}"></td>
+        <td th:text="${row.colName}"></td>
+        <td>
+          <span th:text="${row.caliberName}"></span>
+          <span class="mono kv" th:text="${row.caliberCode + ' v' + row.caliberVersion}"></span>
+          <span class="ok" th:text="${row.caliberStatus}">已发布</span>
+        </td>
+        <td th:text="${row.confirmedBy}"></td>
+        <td th:text="${row.confirmedAt}"></td>
+        <td class="mono" th:text="${row.rowVersion}"></td>
+      </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>这页的规则</h2>
+    <ul>
+      <li>口径从「待确认」走到「已发布」只有这一条路：人在上面那条行里点「确认并写回主数据」。</li>
+      <li>确认会写主数据三处（映射元素 / 字段语义 / 口径版本），<b>三段全成才置已发布</b>；
+          任一段失败则状态保持待确认，并把错误码与重试入口留在本页。</li>
+      <li>退回必须填原因，原因入审计；退回否掉的是「这一列挂这条口径」，<b>不改口径本身的状态</b>。</li>
+      <li>页面上没有直接发布的按钮，也不接受跳过确认的提交地址。</li>
+    </ul>
+  </div>
+
+</div>
+</body>
+</html>
